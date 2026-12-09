@@ -8,6 +8,7 @@ import {
   getEventById,
   getEventRegistrations,
   isConfirmedRegistration,
+  isRegistrationCancelled,
   toggleEventRegistration,
   Event,
   Registration,
@@ -102,8 +103,12 @@ export default function EventOverviewPage({ params }: EventOverviewProps) {
       stageCounts[st.id] = 0;
     });
     confirmedRegistrations.forEach((r) => {
-      const st = r.status || (event.stages[0]?.id || "registered");
-      stageCounts[st] = (stageCounts[st] || 0) + 1;
+      if (isRegistrationCancelled(r) && stageCounts["cancelled"] !== undefined) {
+        stageCounts["cancelled"] += 1;
+      } else {
+        const st = r.status || (event.stages[0]?.id || "registered");
+        stageCounts[st] = (stageCounts[st] || 0) + 1;
+      }
     });
   }
 

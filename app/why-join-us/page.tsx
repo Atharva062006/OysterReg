@@ -313,8 +313,8 @@ export default function WhyJoinUsPage() {
             <span className={styles.clubLabel}>Oyster Kode Club</span>
           </div>
           <h1 className={styles.headline}>
-            Why join{" "}
-            <span className={styles.headlineGradient}>Oyster?</span>
+            About{" "}
+            <span className={styles.headlineGradient}>Oyster</span>
           </h1>
           <p className={styles.subtitle}>
             We are more than a coding club — we are a launchpad for the next generation of builders.
@@ -413,11 +413,11 @@ export default function WhyJoinUsPage() {
           </section>
         </ScrollRevealSection>
 
-        {/* Core Pillars / Reasons */}
+        {/* Core Pillars */}
         <ScrollRevealSection delay={150}>
-          <section className="flex flex-col gap-4" aria-label="Reasons to join">
+          <section className="flex flex-col gap-4" aria-label="What Oyster Kode Club does">
             <div className={styles.sectionHeader}>
-              <h2 className={styles.sectionTitle}>What You Get</h2>
+              <h2 className={styles.sectionTitle}>What We Do</h2>
             </div>
             <div className={styles.reasonsGrid}>
               {REASONS.map((r) => (
@@ -433,15 +433,6 @@ export default function WhyJoinUsPage() {
           </section>
         </ScrollRevealSection>
 
-        {/* CTA (Only interactive action button) */}
-        <ScrollRevealSection delay={200}>
-          <div className={styles.cta}>
-            <p className={styles.ctaText}>Ready to be part of something great?</p>
-            <Link href="/register" id="wju-register-cta" className={styles.ctaBtn}>
-              Apply Now →
-            </Link>
-          </div>
-        </ScrollRevealSection>
       </div>
     </main>
   );

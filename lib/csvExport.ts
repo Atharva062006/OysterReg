@@ -1,4 +1,11 @@
-import { Event, FormFieldConfig, Panel, Registration, DEFAULT_RECRUITMENT_FORM_SCHEMA } from "./firebase";
+import {
+  Event,
+  FormFieldConfig,
+  Panel,
+  Registration,
+  DEFAULT_RECRUITMENT_FORM_SCHEMA,
+  isRegistrationCancelled,
+} from "./firebase";
 
 /**
  * Format any field value into a clean, human-readable string for CSV.
@@ -100,6 +107,7 @@ export function exportEventRegistrationsToCSV(
   const knownIgnoredKeys = new Set([
     "submittedAt",
     "present",
+    "cancelled",
     "status",
     "aptitudeNotes",
     "panelId",
@@ -158,6 +166,9 @@ export function exportEventRegistrationsToCSV(
   // Process / Pipeline Columns
   headers.push("Stage Status");
   headers.push("Attendance");
+  if (event?.type === "workshop") {
+    headers.push("Cancelled");
+  }
   headers.push("Submitted At");
 
   if (hasPaymentData) {
@@ -195,6 +206,11 @@ export function exportEventRegistrationsToCSV(
 
     // Attendance
     row.push(r.present ? "Present" : "Absent");
+
+    // Cancelled (Workshops)
+    if (event?.type === "workshop") {
+      row.push(isRegistrationCancelled(r) ? "Yes" : "No");
+    }
 
     // Submitted At
     const dateStr = r.submittedAt?.toDate

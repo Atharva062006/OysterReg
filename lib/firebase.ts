@@ -75,6 +75,7 @@ export interface Registration {
   portfolioUrl: string;
   submittedAt: Timestamp;
   present: boolean;
+  cancelled?: boolean;
   // Pipeline fields (optional — missing means "registered")
   status?: CandidateStatus;
   aptitudeNotes?: string;
@@ -460,6 +461,14 @@ export function isConfirmedRegistration(r: Registration): boolean {
 }
 
 /**
+ * Returns true if a registration has been marked as cancelled.
+ * Supports both the explicit boolean `cancelled` flag and legacy `status === "cancelled"`.
+ */
+export function isRegistrationCancelled(r: Registration): boolean {
+  return r.cancelled === true || r.status === "cancelled";
+}
+
+/**
  * Check whether a registration doc already exists for the given formData (by rollNumber or email).
  * Use this BEFORE opening any payment modal so money is never charged to an already-registered person.
  */
@@ -678,6 +687,32 @@ export async function toggleCandidatePresentInEvent(
     : collection(db, "events", eventId, "registrations");
   const ref = doc(targetCollection, candidateId.toUpperCase());
   await updateDoc(ref, { present });
+}
+
+/**
+ * Toggle whether a registration is cancelled in an event.
+ * Resolves document ID by rollNumber or sanitized email.
+ */
+export async function toggleRegistrationCancelledInEvent(
+  eventId: string,
+  candidate: { rollNumber?: string; email?: string },
+  cancelled: boolean,
+  nextStatus?: string
+): Promise<void> {
+  const rollNumber = candidate.rollNumber ? String(candidate.rollNumber).toUpperCase().trim() : null;
+  const email = candidate.email ? String(candidate.email).toLowerCase().trim() : null;
+  const docId = rollNumber || (email ? email.replace(/[^a-zA-Z0-9]/g, "_") : null);
+  if (!docId) throw new Error("Cannot determine registration document ID.");
+
+  const targetCollection = eventId === "recruitment-2026"
+    ? collection(db, "registrations")
+    : collection(db, "events", eventId, "registrations");
+  const ref = doc(targetCollection, docId);
+  const payload: Record<string, any> = { cancelled };
+  if (nextStatus) {
+    payload.status = nextStatus;
+  }
+  await setDoc(ref, payload, { merge: true });
 }
 
 /** Update status of candidate in event. */

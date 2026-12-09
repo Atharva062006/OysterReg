@@ -31,17 +31,17 @@ export default function HomePage() {
       </h1>
 
       <p className={styles.tagline}>
-        C Marathon 2026 — Registrations open.
+        C Marathon 2026 — Registrations closed.
       </p>
 
       {/* CTA Button */}
       <div className={styles.actions}>
         <Link
-          href="/register"
-          id="cta-register"
+          href="/why-join-us"
+          id="cta-about"
           className={`${styles.btn} ${styles.btnPrimary}`}
         >
-          Register Now
+          About Us
         </Link>
       </div>
 

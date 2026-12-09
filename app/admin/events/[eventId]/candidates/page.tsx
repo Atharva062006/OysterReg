@@ -11,9 +11,11 @@ import {
   updateCandidateStatusInEvent,
   bulkUpdateCandidateStatusInEvent,
   toggleCandidatePresentInEvent,
+  toggleRegistrationCancelledInEvent,
   assignPanelInEvent,
   markRegistrationPaid,
   isConfirmedRegistration,
+  isRegistrationCancelled,
   Event,
   Registration,
   Panel,
@@ -99,8 +101,10 @@ export default function CandidatesPage({ params }: CandidatesPageProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [targetStage, setTargetStage] = useState("");
   const [resumeFilter, setResumeFilter] = useState<"all" | "missing" | "uploaded">("all");
+  const [cancelledFilter, setCancelledFilter] = useState<"all" | "active" | "cancelled">("all");
   const [assigningRn, setAssigningRn] = useState<string | null>(null);
   const [markingPaidId, setMarkingPaidId] = useState<string | null>(null);
+  const [togglingCancelledId, setTogglingCancelledId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [showIncomplete, setShowIncomplete] = useState(false);
 
@@ -168,6 +172,47 @@ export default function CandidatesPage({ params }: CandidatesPageProps) {
       );
     } catch {
       alert("Failed to update attendance.");
+    }
+  }
+
+  async function handleToggleCancelled(reg: Registration) {
+    const id = reg.rollNumber || reg.email;
+    if (!id) return;
+    const currentlyCancelled = isRegistrationCancelled(reg);
+    const nextCancelled = !currentlyCancelled;
+    const hasCancelledStage = event?.stages.some((s) => s.id === "cancelled");
+    const nextStatus = nextCancelled
+      ? hasCancelledStage
+        ? "cancelled"
+        : undefined
+      : reg.status === "cancelled"
+      ? event?.stages[0]?.id || "registered"
+      : undefined;
+
+    setTogglingCancelledId(id);
+    try {
+      await toggleRegistrationCancelledInEvent(
+        eventId,
+        { rollNumber: reg.rollNumber, email: reg.email },
+        nextCancelled,
+        nextStatus
+      );
+      setRegistrations((prev) =>
+        prev.map((r) =>
+          (r.rollNumber && r.rollNumber === reg.rollNumber) ||
+          (!r.rollNumber && r.email === reg.email)
+            ? {
+                ...r,
+                cancelled: nextCancelled,
+                ...(nextStatus ? { status: nextStatus } : {}),
+              }
+            : r
+        )
+      );
+    } catch {
+      alert("Failed to update cancellation status.");
+    } finally {
+      setTogglingCancelledId(null);
     }
   }
 
@@ -304,19 +349,29 @@ export default function CandidatesPage({ params }: CandidatesPageProps) {
   const visiblePool = showIncomplete ? registrations : confirmedRegistrations;
 
   const filtered = visiblePool.filter((r) => {
-    const statusMatch = stageFilter === "all" || (r.status || "registered") === stageFilter;
+    const isCancelled = isRegistrationCancelled(r);
+    const statusMatch =
+      stageFilter === "all" ||
+      (stageFilter === "cancelled"
+        ? isCancelled
+        : (r.status || event?.stages[0]?.id || "registered") === stageFilter);
     const q = search.toLowerCase().trim();
     const textMatch =
       !q ||
       r.name.toLowerCase().includes(q) ||
-      r.rollNumber.toLowerCase().includes(q) ||
-      r.email.toLowerCase().includes(q) ||
+      (r.rollNumber && r.rollNumber.toLowerCase().includes(q)) ||
+      (r.email && r.email.toLowerCase().includes(q)) ||
       (r.department && r.department.toLowerCase().includes(q));
     const resumeMatch =
       resumeFilter === "all" ||
       (resumeFilter === "missing" && !hasResume(r)) ||
       (resumeFilter === "uploaded" && hasResume(r));
-    return statusMatch && textMatch && resumeMatch;
+    const cancelledMatch =
+      event?.type !== "workshop" ||
+      cancelledFilter === "all" ||
+      (cancelledFilter === "cancelled" && isCancelled) ||
+      (cancelledFilter === "active" && !isCancelled);
+    return statusMatch && textMatch && resumeMatch && cancelledMatch;
   });
 
   if (loading) {
@@ -394,7 +449,10 @@ export default function CandidatesPage({ params }: CandidatesPageProps) {
             >
               <option value="all">All Stages ({visiblePool.length})</option>
               {event.stages.map((st) => {
-                const cnt = visiblePool.filter((r) => (r.status || event.stages[0]?.id) === st.id).length;
+                const cnt =
+                  st.id === "cancelled"
+                    ? visiblePool.filter((r) => isRegistrationCancelled(r)).length
+                    : visiblePool.filter((r) => (r.status || event.stages[0]?.id) === st.id).length;
                 return (
                   <option key={st.id} value={st.id}>
                     {st.name} ({cnt})
@@ -402,6 +460,23 @@ export default function CandidatesPage({ params }: CandidatesPageProps) {
                 );
               })}
             </select>
+
+            {/* Filter by cancelled status (Workshops) */}
+            {event.type === "workshop" && (
+              <select
+                value={cancelledFilter}
+                onChange={(e) => setCancelledFilter(e.target.value as "all" | "active" | "cancelled")}
+                className={tableStyles.filterSelect}
+              >
+                <option value="all">All Registrations ({visiblePool.length})</option>
+                <option value="active">
+                  Active Only ({visiblePool.filter((r) => !isRegistrationCancelled(r)).length})
+                </option>
+                <option value="cancelled">
+                  Cancelled Only ({visiblePool.filter((r) => isRegistrationCancelled(r)).length})
+                </option>
+              </select>
+            )}
 
             {/* Filter by resume status */}
             <select
@@ -559,6 +634,7 @@ export default function CandidatesPage({ params }: CandidatesPageProps) {
                   <th>Candidate</th>
                   <th>Roll / Identifier</th>
                   <th>Attendance</th>
+                  {event.type === "workshop" && <th>Cancelled</th>}
                   {event.razorpayEnabled && <th>Payment</th>}
                   <th>Stage Status</th>
                   {event.type !== "workshop" && <th>Assigned Panel</th>}
@@ -569,7 +645,7 @@ export default function CandidatesPage({ params }: CandidatesPageProps) {
               <tbody>
                 {filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={event.type === "workshop" ? 6 : 8} className={tableStyles.emptyState}>
+                    <td colSpan={event.type === "workshop" ? 7 : 8} className={tableStyles.emptyState}>
                       No candidate registrations match your filter.
                     </td>
                   </tr>
@@ -578,13 +654,18 @@ export default function CandidatesPage({ params }: CandidatesPageProps) {
                     const candidateId = reg.rollNumber || reg.email;
                     const isSelected = selectedIds.includes(candidateId);
                     const currentStageId = reg.status || event.stages[0]?.id || "registered";
+                    const isCancelled = isRegistrationCancelled(reg);
 
                     // Assigned Panel info
                     const assignedPanelObj = panels.find((p) => p.id === reg.panelId);
                     const panelVerdictObj = reg.panelId ? reg.interviews?.[reg.panelId] : undefined;
 
                     return (
-                      <tr key={candidateId} className={isSelected ? tableStyles.rowSelected : ""}>
+                      <tr
+                        key={candidateId}
+                        className={isSelected ? tableStyles.rowSelected : ""}
+                        style={isCancelled ? { opacity: 0.72 } : undefined}
+                      >
                         <td>
                           <input
                             type="checkbox"
@@ -616,6 +697,32 @@ export default function CandidatesPage({ params }: CandidatesPageProps) {
                             {reg.present ? "✓ Present" : "Absent"}
                           </button>
                         </td>
+                        {event.type === "workshop" && (
+                          <td>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleCancelled(reg)}
+                              disabled={togglingCancelledId === candidateId}
+                              className="btn btn-sm btn-outline"
+                              style={{
+                                fontSize: "0.75rem",
+                                padding: "0.2rem 0.55rem",
+                                whiteSpace: "nowrap",
+                                borderColor: isCancelled ? "rgba(239, 68, 68, 0.45)" : "var(--border)",
+                                background: isCancelled ? "rgba(239, 68, 68, 0.14)" : "transparent",
+                                color: isCancelled ? "#ef4444" : "var(--text-secondary)",
+                                fontWeight: isCancelled ? 700 : 500,
+                              }}
+                              title={isCancelled ? "Click to mark registration as active" : "Click to mark registration as cancelled"}
+                            >
+                              {togglingCancelledId === candidateId
+                                ? "Saving..."
+                                : isCancelled
+                                ? "✕ Cancelled"
+                                : "Active"}
+                            </button>
+                          </td>
+                        )}
                         {event.razorpayEnabled && (
                           <td>
                             {reg.paymentStatus === "paid" ? (
